@@ -12,6 +12,8 @@ local hover_index = 0
 local hover_calls = 0
 local tooltip_open = 0
 local tooltip_opened_frame = false
+local window_begin = 0
+local tooltip_begin = 0
 local frame_texts = {}
 local image_rects = {}
 local mock_img_size = { 480, 300 }
@@ -97,10 +99,14 @@ local reaper_mock = {
   GetSelectedTrack = function() return nil end,
   CountTracks = function() return 0 end,
   ImGui_GetTime = function() return mock_time end,
+  ImGui_Begin = function() rec("BeginWindow"); window_begin = window_begin + 1; return true end,
+  ImGui_End = function() rec("EndWindow") end,
+  ImGui_GetWindowPos = function() return 0, 0 end,
+  ImGui_GetWindowSize = function() return 1000, 800 end,
   ImGui_BeginTooltip = function()
     rec("BeginTooltip")
     tooltip_open = tooltip_open + 1
-    tooltip_opened_frame = true
+    tooltip_begin = tooltip_begin + 1
     return true
   end,
   ImGui_EndTooltip = function() rec("EndTooltip") end,
@@ -167,9 +173,9 @@ local function frame(t, hover)
   mock_time = t
   hover_index = hover
   hover_calls = 0
-  tooltip_opened_frame = false
   frame_texts = {}
   draw_entries = {}
+  image_rects = {}
   local c0, cp0 = style_counts.color_push, style_counts.color_pop
   local v0, vp0 = style_counts.var_push, style_counts.var_pop
   local ok, err = pcall(function()
@@ -180,6 +186,10 @@ local function frame(t, hover)
   assert(ok, err)
   assert(style_counts.color_push - c0 == style_counts.color_pop - cp0, "color push/pop unbalanced in frame")
   assert(style_counts.var_push - v0 == style_counts.var_pop - vp0, "var push/pop unbalanced in frame")
+  tooltip_opened_frame = false
+  for _, s in ipairs(frame_texts) do
+    if s == "PLUGIN DETAIL" then tooltip_opened_frame = true end
+  end
   return tooltip_opened_frame
 end
 
@@ -217,8 +227,8 @@ assert(frame(1.38, 1) == true, "tooltip must open again after re-hover delay")
 -- 6) 预览图按比例居中（480x300 在 360x210 框内 → 336x210，x=112..448）。
 local rect = image_rects[#image_rects]
 assert(rect, "preview image was not drawn")
-assert(math.abs(rect[1] - 112) < 0.01 and math.abs(rect[2] - 100) < 0.01, "preview x/y wrong")
-assert(math.abs(rect[3] - 448) < 0.01 and math.abs(rect[4] - 310) < 0.01, "preview w/h wrong (aspect not preserved)")
+assert(math.abs(rect[1] - 36) < 0.01 and math.abs(rect[2] - 139) < 0.01, "preview x/y wrong")
+assert(math.abs(rect[3] - 372) < 0.01 and math.abs(rect[4] - 349) < 0.01, "preview w/h wrong (aspect not preserved)")
 
 -- 7) 无预览图时显示占位文案。
 local orig_get = Store.get_image
@@ -270,5 +280,7 @@ assert(frame(4.31, 2) == true, "English tooltip should open after switching lang
 
 assert(style_counts.color_push == style_counts.color_pop, "style color push/pop mismatch")
 assert(style_counts.var_push == style_counts.var_pop, "style var push/pop mismatch")
-print("tooltip opens:", tooltip_open, "image rects:", #image_rects)
+assert(window_begin == 0, "overlay must not create a second ImGui window")
+assert(tooltip_begin == 0, "overlay must not use ImGui tooltip windows")
+print("overlay opens:", tooltip_open, "image rects:", #image_rects)
 print("TOOLTIP SMOKE OK")

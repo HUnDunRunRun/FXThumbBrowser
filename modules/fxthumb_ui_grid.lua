@@ -9,6 +9,7 @@ local Merges = require("fxthumb_merges")
 local Theme = require("fxthumb_theme")
 local Skin  = require("fxthumb_skin")
 local Common = require("fxthumb_ui_common")
+local I18n = require("fxthumb_i18n")
 local S = Theme.S
 local R = Theme.R
 local C = Theme.C
@@ -86,59 +87,6 @@ local function draw_kind_badge(ctx, dl, minx, miny, kind)
       Theme.kind_color(label), shown)
     pop_draw_clip(ctx, dl, clip)
     unfont(ctx, pushed)
-  end
-end
-
-local function draw_inline_badge(ctx, label, color, w)
-  if not reaper.ImGui_GetCursorScreenPos or not reaper.ImGui_GetWindowDrawList then
-    text_colored(ctx, color, label)
-    return w
-  end
-  local measured_w, shown, tw, th = badge_measure(ctx, label)
-  w = w or measured_w
-  local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
-  local dl = reaper.ImGui_GetWindowDrawList(ctx)
-  if reaper.ImGui_DrawList_AddRectFilled then
-    reaper.ImGui_DrawList_AddRectFilled(dl, x, y, x + w, y + 22, C.badge_bg, 6)
-  end
-  add_rounded_rect(dl, x, y, x + w, y + 22, Theme.with_alpha(color, 0xD0), 6, 1)
-  if reaper.ImGui_DrawList_AddText then
-    local pushed = font(ctx, "small")
-    local clip = push_draw_clip(ctx, dl, x, y, x + w, y + 22)
-    reaper.ImGui_DrawList_AddText(dl, x + (w - tw) / 2, y + (22 - th) / 2, color, shown)
-    pop_draw_clip(ctx, dl, clip)
-    unfont(ctx, pushed)
-  end
-  reaper.ImGui_Dummy(ctx, w, 22)
-  return w
-end
-
-local function draw_preview(ctx, img)
-  if reaper.ImGui_DrawList_AddImage and reaper.ImGui_GetCursorScreenPos
-    and reaper.ImGui_GetWindowDrawList then
-    local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
-    local dl = reaper.ImGui_GetWindowDrawList(ctx)
-    if reaper.ImGui_DrawList_AddRectFilled then
-      reaper.ImGui_DrawList_AddRectFilled(dl, x, y, x + TIP_W, y + TIP_IMG_H, C.surface, 8)
-    end
-    if img then
-      -- 按原始比例缩放并居中，避免不同纵横比的截图被拉伸。
-      local iw, ih = Store.image_size(img)
-      local scale = math.min(TIP_W / iw, TIP_IMG_H / ih)
-      local dw, dh = iw * scale, ih * scale
-      local ix = x + (TIP_W - dw) / 2
-      local iy = y + (TIP_IMG_H - dh) / 2
-      reaper.ImGui_DrawList_AddImage(dl, img, ix, iy, ix + dw, iy + dh)
-    elseif reaper.ImGui_DrawList_AddText then
-      reaper.ImGui_DrawList_AddText(dl, x + 14, y + TIP_IMG_H / 2 - 8,
-        C.text_dim, "暂无预览 · 右键卡片可抓取")
-    end
-    add_rounded_rect(dl, x, y, x + TIP_W, y + TIP_IMG_H, C.border, R.card, 1)
-    reaper.ImGui_Dummy(ctx, TIP_W, TIP_IMG_H)
-    return
-  end
-  if img and reaper.ImGui_Image then
-    reaper.ImGui_Image(ctx, img, TIP_W, TIP_IMG_H)
   end
 end
 
@@ -242,35 +190,6 @@ local function draw_scrolled_text(ctx, key, text, x, y, avail, th, color, hovere
   return true
 end
 
--- 过长的详情标题：悬停在标题行上时自动左右往返，离开标题立即回到开头。
-local function draw_detail_title(ctx, p, full_name)
-  local avail = TIP_W
-  local pushed = font(ctx, "title")
-  full_name = sanitize(full_name)
-  local full_w = text_width(ctx, full_name)
-  local th = line_height(ctx)
-  local can_marquee = full_w > avail
-    and reaper.ImGui_DrawList_AddText and reaper.ImGui_GetCursorScreenPos
-    and reaper.ImGui_GetWindowDrawList and reaper.ImGui_GetMousePos
-  if not can_marquee then
-    reaper.ImGui_Text(ctx, fit_text(ctx, full_name, avail))
-    unfont(ctx, pushed)
-    return
-  end
-
-  local x, y = cursor_screen_pos(ctx)
-  local hovered = false
-  local mx, my = reaper.ImGui_GetMousePos(ctx)
-  if type(mx) == "number" and type(my) == "number" then
-    hovered = mx >= x and mx <= x + avail and my >= y and my <= y + th
-  end
-  local overflow = math.max(0, full_w - avail)
-  draw_scrolled_text(ctx, (p.ident or full_name) .. ":detail", full_name,
-    x, y, avail, th, C.text, hovered and overflow > 0)
-  reaper.ImGui_Dummy(ctx, avail, th)
-  unfont(ctx, pushed)
-end
-
 -- 卡片标题：完整名称超出列宽时，鼠标移到卡片或标题行上自动左右滚动。
 local function draw_card_title(ctx, p, text, local_x, local_y, x, y, avail, th, hovered_card)
   text = sanitize(text)
@@ -295,164 +214,188 @@ local function draw_card_title(ctx, p, text, local_x, local_y, x, y, avail, th, 
   reaper.ImGui_Dummy(ctx, avail, th)
 end
 
+local function measure_font_line(ctx, role)
+  local pushed = font(ctx, role)
+  local h = line_height(ctx)
+  unfont(ctx, pushed)
+  return h
+end
+
+local function window_rect(ctx)
+  local wx, wy, ww, wh = 0, 0, 0, 0
+  if reaper.ImGui_GetWindowPos then
+    local ok, x, y = pcall(reaper.ImGui_GetWindowPos, ctx)
+    if ok and type(x) == "number" and type(y) == "number" then wx, wy = x, y end
+  end
+  if reaper.ImGui_GetWindowSize then
+    local ok, w, h = pcall(reaper.ImGui_GetWindowSize, ctx)
+    if ok and type(w) == "number" and type(h) == "number" then ww, wh = w, h end
+  end
+  return wx, wy, ww, wh
+end
+
+local function overlay_draw_text(ctx, dl, x, y, role, text, color)
+  local pushed = font(ctx, role)
+  reaper.ImGui_DrawList_AddText(dl, x, y, color, sanitize(text))
+  unfont(ctx, pushed)
+end
+
+-- 插件详情使用主窗口内的 DrawList 浮层绘制，不再创建第二个 ImGui/OS 窗口。
+-- 这样无论主窗口被原生置顶模块提升到哪一层，详情都不会被主窗口盖住。
 local function draw_detail_tooltip(ctx, p)
-  local can_begin_window = reaper.ImGui_Begin and reaper.ImGui_End
-  local can_tooltip = reaper.ImGui_BeginTooltip and reaper.ImGui_EndTooltip
-  if not can_begin_window and not can_tooltip then return end
-  local ncol, nvar = 0, 0
-
-  ncol = push_colors(ctx, {
-    { reaper.ImGui_Col_WindowBg, C.surface_raised },
-    { reaper.ImGui_Col_PopupBg, C.surface_raised },
-    { reaper.ImGui_Col_Border, C.border_strong },
-    { reaper.ImGui_Col_Text, C.text },
-    { reaper.ImGui_Col_TextDisabled, C.text_dim },
-  })
-
-  if reaper.ImGui_PushStyleVar then
-    local function var(idx, a, b)
-      if idx then reaper.ImGui_PushStyleVar(ctx, idx(), a, b); nvar = nvar + 1 end
-    end
-    var(reaper.ImGui_StyleVar_WindowPadding, S.lg, S.md)
-    var(reaper.ImGui_StyleVar_WindowRounding, R.card)
-    var(reaper.ImGui_StyleVar_ItemSpacing, S.md, S.sm)
+  tooltip_state.rect = nil
+  local dl
+  if reaper.ImGui_GetWindowDrawList then
+    local ok, v = pcall(reaper.ImGui_GetWindowDrawList, ctx)
+    if ok then dl = v end
+  end
+  if not dl or not reaper.ImGui_DrawList_AddText
+    or not reaper.ImGui_DrawList_AddRectFilled then
+    return
   end
 
-  local opened
-  local tip_win_w = TIP_W + S.lg * 2
-  local tip_x, tip_y = 0, 0
-  if can_begin_window then
-    -- 用固定宽度的普通无输入窗口代替 ImGui 自动定位 Tooltip：
-    -- 宽度/高度稳定，不会因为自动换行或定位每帧变化而"长条/闪烁"。
-    local flags = 0
-    for _, name in ipairs({
-      "NoTitleBar", "NoResize", "NoMove", "NoSavedSettings", "NoInputs",
-      "NoFocusOnAppearing", "NoNav", "AlwaysAutoResize",
-    }) do
-      local f = reaper["ImGui_WindowFlags_" .. name]
-      if type(f) == "function" then
-        local ok, v = pcall(f)
-        if ok and tonumber(v) then flags = flags | tonumber(v) end
-      end
-    end
-    local r = hover_state.rect or { 0, 0, 0, 0 }
-    tip_x, tip_y = r[3] + S.sm, r[2]
-    local root_x, root_y, root_w = 0, 0, 0
-    if reaper.ImGui_GetWindowPos then
-      local x, y = reaper.ImGui_GetWindowPos(ctx)
-      root_x, root_y = x or 0, y or 0
-    end
-    if reaper.ImGui_GetWindowSize then
-      local w = select(1, reaper.ImGui_GetWindowSize(ctx))
-      root_w = w or 0
-    end
-    if root_w > 0 and tip_x + tip_win_w > root_x + root_w then
-      tip_x = r[1] - tip_win_w - S.sm
-    end
-    if tip_x < root_x + 4 then tip_x = root_x + 4 end
-    if tip_y < root_y + 4 then tip_y = root_y + 4 end
-    if reaper.ImGui_SetNextWindowPos then
-      reaper.ImGui_SetNextWindowPos(ctx, tip_x, tip_y, 0)
-    end
-    if reaper.ImGui_SetNextWindowSizeConstraints then
-      reaper.ImGui_SetNextWindowSizeConstraints(ctx, tip_win_w, 0, tip_win_w, 10000)
-    end
-    opened = reaper.ImGui_Begin(ctx, "##fx_detail_tooltip", nil, flags)
-  else
-    opened = reaper.ImGui_BeginTooltip(ctx)
+  local pad_x, pad_y = S.lg, S.md
+  local label_h = measure_font_line(ctx, "micro")
+  local title_h = measure_font_line(ctx, "title")
+  local small_h = measure_font_line(ctx, "small")
+  local micro_h = measure_font_line(ctx, "micro")
+  local meta_row_h = math.max(22, small_h)
+  local quarantined = p.quarantined and true or false
+
+  local function total_height(img_h)
+    local h = pad_y + label_h + S.xs + title_h + S.sm + meta_row_h + S.sm
+      + small_h + S.xs + micro_h
+    if quarantined then h = h + S.xs + micro_h end
+    h = h + S.sm + 1 + S.sm + img_h + S.sm + micro_h + pad_y
+    return h
   end
-  if opened then
-    local pk = font(ctx, "micro")
-    text_colored(ctx, C.text_muted, "PLUGIN DETAIL")
-    unfont(ctx, pk)
-
-    local full_name = Catalog.display_name(p)
-    draw_detail_title(ctx, p, full_name)
-
-    reaper.ImGui_Spacing(ctx)
-    local kind = p.kind or "Other"
-    local badge_w = badge_measure(ctx, kind)
-    local meta_x, meta_y = cursor_screen_pos(ctx)
-    local meta_local_x = select(1, cursor_pos(ctx))
-    draw_inline_badge(ctx, kind, Theme.kind_color(kind), badge_w)
-    local sub = p.type or ""
-    if p.vendor and p.vendor ~= "" then sub = sub .. " · " .. p.vendor end
-    local ps = font(ctx, "small")
-    local meta_text = fit_text(ctx, sub, math.max(12, TIP_W - badge_w - S.md))
-    local meta_h = line_height(ctx)
-    local dl = reaper.ImGui_GetWindowDrawList and reaper.ImGui_GetWindowDrawList(ctx)
-    if dl and reaper.ImGui_DrawList_AddText then
-      reaper.ImGui_DrawList_AddText(dl, meta_x + badge_w + S.md,
-        meta_y + (22 - meta_h) / 2, C.text_dim, meta_text)
-    else
-      reaper.ImGui_SameLine(ctx, meta_local_x + badge_w + S.md, 0)
-      text_colored(ctx, C.text_dim, meta_text)
-    end
-    unfont(ctx, ps)
-
-    local use_cases = table.concat(p.use_cases or {}, " / ")
-    if use_cases == "" then use_cases = "—" end
-    local pu2 = font(ctx, "small")
-    text_colored(ctx, C.text_dim, "使用场景：" .. fit_text(ctx, use_cases,
-      math.max(60, TIP_W - 80)))
-    unfont(ctx, pu2)
-    local source_text = ({
-      custom = "手动指定", online = "联网校对公司官网", metadata = "REAPER 元数据",
-      rule = "本地规则", fallback = "待识别", auto = "自动",
-    })[p.kind_source or "auto"] or tostring(p.kind_source or "自动")
-    if p.online_checked and p.online_provider and p.online_provider ~= "" then
-      source_text = source_text .. " · " .. p.online_provider
-    end
-    local pv = font(ctx, "micro")
-    text_colored(ctx, C.text_muted, "识别：" .. fit_text(ctx, source_text,
-      math.max(60, TIP_W - 50)))
-    unfont(ctx, pv)
-    if p.quarantined then
-      local pq = font(ctx, "micro")
-      text_colored(ctx, C.red, "已隔离：" .. fit_text(ctx,
-        p.quarantine_reason or "加载时崩溃", math.max(60, TIP_W - 60)))
-      unfont(ctx, pq)
-    end
-
-    reaper.ImGui_Spacing(ctx)
-    reaper.ImGui_Separator(ctx)
-
-    local img = Store.get_image(ctx, p)
-    draw_preview(ctx, img)
-
-    reaper.ImGui_Spacing(ctx)
-    local ph = font(ctx, "micro")
-    text_colored(ctx, C.text_muted,
-      p.quarantined and "已隔离，禁止浏览器加载 · 右键解除" or "单击插入 · 右键管理")
-    unfont(ctx, ph)
-    if can_begin_window then
-      if reaper.ImGui_GetWindowPos and reaper.ImGui_GetWindowSize then
-        local wx, wy = reaper.ImGui_GetWindowPos(ctx)
-        local ww, wh = reaper.ImGui_GetWindowSize(ctx)
-        if wx and wy and ww and wh then
-          tooltip_state.rect = { wx, wy, wx + ww, wy + wh }
-        end
-      end
-      if not tooltip_state.rect then
-        tooltip_state.rect = { tip_x, tip_y, tip_x + tip_win_w, tip_y + 360 }
-      end
-      reaper.ImGui_End(ctx)
-    else
-      if reaper.ImGui_GetWindowPos and reaper.ImGui_GetWindowSize then
-        local wx, wy = reaper.ImGui_GetWindowPos(ctx)
-        local ww, wh = reaper.ImGui_GetWindowSize(ctx)
-        if wx and wy and ww and wh then
-          tooltip_state.rect = { wx, wy, wx + ww, wy + wh }
-        end
-      end
-      reaper.ImGui_EndTooltip(ctx)
-    end
-  else
-    tooltip_state.rect = nil
+  local img_h = TIP_IMG_H
+  local total = total_height(img_h)
+  local root_x, root_y, root_w, root_h = window_rect(ctx)
+  local max_h = root_h > 0 and (root_h - S.sm * 2) or 0
+  if max_h > 0 and total > max_h then
+    img_h = math.max(60, img_h - (total - max_h))
+    total = total_height(img_h)
   end
 
-  if nvar > 0 and reaper.ImGui_PopStyleVar then reaper.ImGui_PopStyleVar(ctx, nvar) end
-  if ncol > 0 and reaper.ImGui_PopStyleColor then reaper.ImGui_PopStyleColor(ctx, ncol) end
+  local panel_w = TIP_W + pad_x * 2
+  local x0 = root_x + S.sm
+  if root_w > 0 and x0 + panel_w > root_x + root_w - S.sm then
+    x0 = root_x + root_w - S.sm - panel_w
+  end
+  if x0 < root_x + S.sm then x0 = root_x + S.sm end
+  local y0 = root_y + S.sm
+  local x1, y1 = x0 + panel_w, y0 + total
+
+  -- 阴影 + 面板底色 + 边框
+  reaper.ImGui_DrawList_AddRectFilled(dl, x0 + 2, y0 + 3, x1 + 2, y1 + 3,
+    Theme.with_alpha(C.badge_bg, 0x90), R.panel + 2)
+  reaper.ImGui_DrawList_AddRectFilled(dl, x0, y0, x1, y1, C.surface_raised, R.panel)
+  reaper.ImGui_DrawList_AddRectFilled(dl, x0 + R.panel, y0, x1 - R.panel, y0 + 2,
+    Theme.with_alpha(C.accent, 0x8C), 1)
+  add_rounded_rect(dl, x0, y0, x1, y1, C.border_strong, R.panel, 1)
+
+  tooltip_state.rect = { x0, y0, x1, y1 }
+  local clip = push_draw_clip(ctx, dl, x0, y0, x1, y1)
+  local cx, cy = x0 + pad_x, y0 + pad_y
+
+  overlay_draw_text(ctx, dl, cx, cy, "micro", I18n.t("PLUGIN DETAIL"), C.text_muted)
+  cy = cy + label_h + S.xs
+
+  local full_name = I18n.t(Catalog.display_name(p))
+  local pushed = font(ctx, "title")
+  local mx, my = nil, nil
+  if reaper.ImGui_GetMousePos then
+    local ok, vx, vy = pcall(reaper.ImGui_GetMousePos, ctx)
+    if ok and type(vx) == "number" and type(vy) == "number" then mx, my = vx, vy end
+  end
+  local title_hovered = mx ~= nil and my ~= nil
+    and mx >= cx and mx <= cx + TIP_W and my >= cy and my <= cy + title_h
+  draw_scrolled_text(ctx, (p.ident or full_name) .. ":overlay", full_name,
+    cx, cy, TIP_W, title_h, C.text, title_hovered)
+  unfont(ctx, pushed)
+  cy = cy + title_h + S.sm
+
+  local kind = p.kind or "Other"
+  local badge_w, badge_shown, badge_tw, badge_th = badge_measure(ctx, kind)
+  local badge_y = cy + (meta_row_h - 22) / 2
+  reaper.ImGui_DrawList_AddRectFilled(dl, cx, badge_y, cx + badge_w, badge_y + 22, C.badge_bg, 6)
+  add_rounded_rect(dl, cx, badge_y, cx + badge_w, badge_y + 22,
+    Theme.with_alpha(Theme.kind_color(kind), 0xD0), 6, 1)
+  local pbadge = font(ctx, "small")
+  reaper.ImGui_DrawList_AddText(dl, cx + (badge_w - badge_tw) / 2,
+    badge_y + (22 - badge_th) / 2, Theme.kind_color(kind), badge_shown)
+  local sub = p.type or ""
+  if p.vendor and p.vendor ~= "" then sub = sub .. " · " .. p.vendor end
+  local meta_text = fit_text(ctx, sub, math.max(12, TIP_W - badge_w - S.md))
+  reaper.ImGui_DrawList_AddText(dl, cx + badge_w + S.md,
+    cy + (meta_row_h - small_h) / 2, C.text_dim, meta_text)
+  unfont(ctx, pbadge)
+  cy = cy + meta_row_h + S.sm
+
+  local use_cases = table.concat(p.use_cases or {}, " / ")
+  if use_cases == "" then use_cases = "—" end
+  local puse = font(ctx, "small")
+  local use_prefix = I18n.t("使用场景：")
+  local use_line = use_prefix .. fit_text(ctx, use_cases,
+    math.max(40, TIP_W - text_width(ctx, use_prefix)))
+  reaper.ImGui_DrawList_AddText(dl, cx, cy, C.text_dim, use_line)
+  unfont(ctx, puse)
+  cy = cy + small_h + S.xs
+
+  local source_text = ({
+    custom = "手动指定", online = "联网校对公司官网", metadata = "REAPER 元数据",
+    rule = "本地规则", fallback = "待识别", auto = "自动",
+  })[p.kind_source or "auto"] or tostring(p.kind_source or "自动")
+  if p.online_checked and p.online_provider and p.online_provider ~= "" then
+    source_text = source_text .. " · " .. p.online_provider
+  end
+  local psrc = font(ctx, "micro")
+  local source_prefix = I18n.t("识别：")
+  local source_line = source_prefix .. fit_text(ctx, source_text,
+    math.max(40, TIP_W - text_width(ctx, source_prefix)))
+  reaper.ImGui_DrawList_AddText(dl, cx, cy, C.text_muted, source_line)
+  unfont(ctx, psrc)
+  cy = cy + micro_h
+  if quarantined then
+    local pquar = font(ctx, "micro")
+    local q_prefix = I18n.t("已隔离：")
+    local q_line = q_prefix .. fit_text(ctx, p.quarantine_reason or "加载时崩溃",
+      math.max(40, TIP_W - text_width(ctx, q_prefix)))
+    reaper.ImGui_DrawList_AddText(dl, cx, cy, C.red, q_line)
+    unfont(ctx, pquar)
+    cy = cy + micro_h
+  end
+
+  cy = cy + S.sm
+  reaper.ImGui_DrawList_AddRectFilled(dl, cx, cy, cx + TIP_W, cy + 1, C.divider, 0)
+  cy = cy + 1 + S.sm
+
+  local img = Store.get_image(ctx, p)
+  reaper.ImGui_DrawList_AddRectFilled(dl, cx, cy, cx + TIP_W, cy + img_h, C.surface, 8)
+  if img and reaper.ImGui_DrawList_AddImage then
+    local iw, ih = Store.image_size(img)
+    if iw and ih and iw > 0 and ih > 0 then
+      local scale = math.min(TIP_W / iw, img_h / ih)
+      local dw, dh = iw * scale, ih * scale
+      local ix = cx + (TIP_W - dw) / 2
+      local iy = cy + (img_h - dh) / 2
+      reaper.ImGui_DrawList_AddImage(dl, img, ix, iy, ix + dw, iy + dh)
+    end
+  elseif reaper.ImGui_DrawList_AddText then
+    local pp = font(ctx, "micro")
+    local empty_text = fit_text(ctx, "暂无预览 · 右键卡片可抓取", TIP_W - 28)
+    local ew = text_width(ctx, empty_text)
+    reaper.ImGui_DrawList_AddText(dl, cx + (TIP_W - ew) / 2,
+      cy + (img_h - micro_h) / 2, C.text_dim, empty_text)
+    unfont(ctx, pp)
+  end
+  add_rounded_rect(dl, cx, cy, cx + TIP_W, cy + img_h, C.border, R.card, 1)
+  cy = cy + img_h + S.sm
+
+  overlay_draw_text(ctx, dl, cx, cy, "micro", I18n.t(p.quarantined
+    and "已隔离，禁止浏览器加载 · 右键解除" or "单击插入 · 右键管理"), C.text_muted)
+  pop_draw_clip(ctx, dl, clip)
 end
 
 local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
