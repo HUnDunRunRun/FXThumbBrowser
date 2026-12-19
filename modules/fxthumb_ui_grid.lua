@@ -462,17 +462,27 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
   end
 
   local start_x, start_y = cursor_pos(ctx)
+  -- 整张卡片（缩略图 + 标题 + 元信息）都是同一个悬停/点击区域，避免鼠标
+  -- 停在文字上时详情提示不出现或点击无反应。
+  local p_bold = font(ctx, "bold")
+  local name_h = line_height(ctx)
+  unfont(ctx, p_bold)
+  local p_small = font(ctx, "small")
+  local meta_h = line_height(ctx)
+  unfont(ctx, p_small)
+  local card_h = img_h + S.sm + name_h + S.xxs + meta_h + S.sm
 
   local img = Store.get_image(ctx, p)
   local clicked = false
   local custom_image = false
   if img then
     if reaper.ImGui_InvisibleButton then
-      clicked = reaper.ImGui_InvisibleButton(ctx, "##fx" .. i, card_w, img_h)
+      clicked = reaper.ImGui_InvisibleButton(ctx, "##fx" .. i, card_w, card_h)
       custom_image = true
     else
-      clicked = reaper.ImGui_ImageButton(ctx, "##fx" .. i, img, card_w, img_h,
+      clicked = reaper.ImGui_ImageButton(ctx, "##fx" .. i, img, card_w, card_h,
         0, 0, 1, 1, C.surface, 0xFFFFFFFF)
+      custom_image = true
     end
   else
     local n = push_colors(ctx, {
@@ -480,7 +490,7 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
       { reaper.ImGui_Col_ButtonHovered, C.hover_bg },
       { reaper.ImGui_Col_ButtonActive, C.pressed_bg },
     })
-    clicked = reaper.ImGui_Button(ctx, "暂无预览 · 点击插入##fx" .. i, card_w, img_h)
+    clicked = reaper.ImGui_Button(ctx, "暂无预览 · 点击插入##fx" .. i, card_w, card_h)
     pop_colors(ctx, n)
   end
   local hovered = reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ctx) or false
@@ -499,6 +509,10 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
   if reaper.ImGui_GetItemRectMin and reaper.ImGui_GetWindowDrawList then
     local minx, miny = reaper.ImGui_GetItemRectMin(ctx)
     local maxx, maxy = reaper.ImGui_GetItemRectMax(ctx)
+    local img_bottom = miny + img_h
+    if hovered then
+      hover_state.rect = { minx, miny, maxx, img_bottom }
+    end
     local dl = reaper.ImGui_GetWindowDrawList(ctx)
     if clicked then
       state.keyboard_focus = false
@@ -519,23 +533,23 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
     end
     if custom_image then
       if reaper.ImGui_DrawList_AddRectFilled then
-        reaper.ImGui_DrawList_AddRectFilled(dl, minx, miny, maxx, maxy,
+        reaper.ImGui_DrawList_AddRectFilled(dl, minx, miny, maxx, img_bottom,
           C.surface, R.card)
       end
-      draw_card_image(ctx, img, minx, miny, maxx, maxy, R.card)
+      draw_card_image(ctx, img, minx, miny, maxx, img_bottom, R.card)
     end
     if p.quarantined and reaper.ImGui_DrawList_AddRectFilled then
       -- 隔离卡片保留预览，但明显压暗并加红框，避免被误认为可正常加载。
-      reaper.ImGui_DrawList_AddRectFilled(dl, minx, miny, maxx, maxy,
+      reaper.ImGui_DrawList_AddRectFilled(dl, minx, miny, maxx, img_bottom,
         Theme.with_alpha(C.surface, 0xB8), R.card)
     end
     if pressed and reaper.ImGui_DrawList_AddRectFilled then
-      reaper.ImGui_DrawList_AddRectFilled(dl, minx, miny, maxx, maxy,
+      reaper.ImGui_DrawList_AddRectFilled(dl, minx, miny, maxx, img_bottom,
         Theme.with_alpha(C.pressed_bg, 0x38), R.card)
     end
     local is_selected = state.selected and state.selected[p.ident]
     local is_focus = state.keyboard_focus == true and state.focus_index == i
-    Skin.card(ctx, dl, minx, miny, maxx, maxy, {
+    Skin.card(ctx, dl, minx, miny, maxx, img_bottom, {
       hovered = hovered, selected = is_selected, focus = is_focus, pressed = pressed,
     })
     local border = p.quarantined and C.red
@@ -543,13 +557,13 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
       or (is_focus and C.accent)
       or (pressed and C.pressed_border)
       or (hovered and C.hover_border or C.border)
-    add_rounded_rect(dl, minx, miny, maxx, maxy, border, R.card,
+    add_rounded_rect(dl, minx, miny, maxx, img_bottom, border, R.card,
       (p.quarantined or is_selected or is_focus or pressed or hovered) and 2 or 1)
     draw_kind_badge(ctx, dl, minx, miny, p.kind)
 
     if p.quarantined and reaper.ImGui_DrawList_AddRectFilled then
       local qw, qshown, qtw, qth = badge_measure(ctx, "已隔离")
-      local qx, qy = minx + 8, maxy - 30
+      local qx, qy = minx + 8, img_bottom - 30
       reaper.ImGui_DrawList_AddRectFilled(dl, qx, qy, qx + qw, qy + 22,
         C.badge_bg, 6)
       add_rounded_rect(dl, qx, qy, qx + qw, qy + 22, C.red, 6, 1)
@@ -579,7 +593,7 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
       end
     end
     if reaper.ImGui_DrawList_AddLine then
-      reaper.ImGui_DrawList_AddLine(dl, minx + S.sm, maxy - 1, maxx - S.sm, maxy - 1, C.divider, 1)
+      reaper.ImGui_DrawList_AddLine(dl, minx + S.sm, img_bottom - 1, maxx - S.sm, img_bottom - 1, C.divider, 1)
     end
     if reaper.ImGui_DrawList_AddCircleFilled then
       local badges = {}
@@ -591,7 +605,7 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
       end
       for i = 1, math.min(#badges, 5) do
         reaper.ImGui_DrawList_AddCircleFilled(dl, maxx - 10 - (i - 1) * 10,
-          maxy - 10, 4, badges[i], 10)
+          img_bottom - 10, 4, badges[i], 10)
       end
     end
   end

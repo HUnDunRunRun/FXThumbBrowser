@@ -738,6 +738,10 @@ local function vendor_for(p, keys, devs)
   local v = detect_vendor(p.name)
   if v ~= "" then return v end
 
+  -- REAPER 自带的 JSFX 没有厂商元数据，统一归到 JS，避免把插件名里的
+  -- Waveshaper / Waves 等产品词误识别成 Waves 厂商。
+  if p.type == "JS" then return "JS" end
+
   local prefix = p.ident:match("^%s*([^:]+):")
   if prefix then
     prefix = trim(prefix)
@@ -752,9 +756,21 @@ local function vendor_for(p, keys, devs)
     end
   end
 
-  local s = (p.name or "") .. " " .. (p.ident or "")
+  local s = ((p.name or "") .. " " .. (p.ident or "")):lower()
   for _, known in ipairs(KNOWN_VENDORS) do
-    if s:lower():find(known:lower(), 1, true) then return known end
+    local needle = known:lower()
+    local from = 1
+    while true do
+      local i, j = s:find(needle, from, true)
+      if not i then break end
+      local before = i > 1 and s:sub(i - 1, i - 1) or ""
+      local after = j < #s and s:sub(j + 1, j + 1) or ""
+      local function word_char(c)
+        return c ~= "" and c:match("[%w]") ~= nil
+      end
+      if not word_char(before) and not word_char(after) then return known end
+      from = j + 1
+    end
   end
   return ""
 end

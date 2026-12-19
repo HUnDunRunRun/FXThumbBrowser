@@ -255,12 +255,18 @@ local second_card = card_title_entry()
 assert(first_card and second_card and (second_card.x < first_card.x or second_card.s ~= first_card.s),
   "card title should scroll under hover")
 
+-- 9b) 卡片按钮覆盖整张卡片（含标题/元信息），悬停提示应正常出现。
+mouse_x, mouse_y = 150, 150
+assert(frame(3.50, 1) == false, "full-card hover needs its own tooltip delay")
+assert(frame(3.81, 1) == true, "tooltip should open when hovering the card text area")
+mouse_x, mouse_y = 0, 0
+
 -- 10) 切换到英文后详情提示仍然出现。
 local I18n = require("fxthumb_i18n")
 I18n.set("en")
 I18n.install()
-assert(frame(4.00, 1) == false, "English tooltip needs hover delay")
-assert(frame(4.31, 1) == true, "English tooltip should open after switching language")
+assert(frame(4.00, 2) == false, "English tooltip needs hover delay")
+assert(frame(4.31, 2) == true, "English tooltip should open after switching language")
 
 assert(style_counts.color_push == style_counts.color_pop, "style color push/pop mismatch")
 assert(style_counts.var_push == style_counts.var_pop, "style var push/pop mismatch")
