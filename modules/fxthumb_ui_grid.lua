@@ -510,9 +510,6 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
     local minx, miny = reaper.ImGui_GetItemRectMin(ctx)
     local maxx, maxy = reaper.ImGui_GetItemRectMax(ctx)
     local img_bottom = miny + img_h
-    if hovered then
-      hover_state.rect = { minx, miny, maxx, img_bottom }
-    end
     local dl = reaper.ImGui_GetWindowDrawList(ctx)
     if clicked then
       state.keyboard_focus = false
