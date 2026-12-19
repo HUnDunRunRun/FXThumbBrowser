@@ -501,6 +501,7 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
     local maxx, maxy = reaper.ImGui_GetItemRectMax(ctx)
     local dl = reaper.ImGui_GetWindowDrawList(ctx)
     if clicked then
+      state.keyboard_focus = false
       local mx, my = nil, nil
       if reaper.ImGui_GetMousePos then mx, my = reaper.ImGui_GetMousePos(ctx) end
       local star_click = mx and my and mx >= maxx - 28 and mx <= maxx
@@ -533,7 +534,7 @@ local function draw_card(ctx, p, i, card_w, img_h, visible, state, usage_map)
         Theme.with_alpha(C.pressed_bg, 0x38), R.card)
     end
     local is_selected = state.selected and state.selected[p.ident]
-    local is_focus = state.focus_index == i
+    local is_focus = state.keyboard_focus == true and state.focus_index == i
     Skin.card(ctx, dl, minx, miny, maxx, maxy, {
       hovered = hovered, selected = is_selected, focus = is_focus, pressed = pressed,
     })

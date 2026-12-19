@@ -60,6 +60,7 @@ local S = {
   font_scale = tonumber(Config.get_ext("font_scale", "1")) or 1,
   skin = Theme.current,
   focus_index = 1,
+  keyboard_focus = false,
   kind_open = Config.get_ext("kind_open", "1") ~= "0",
   use_case_open = Config.get_ext("use_case_open", "1") ~= "0",
   vendor_open = Config.get_ext("vendor_open", "1") ~= "0",

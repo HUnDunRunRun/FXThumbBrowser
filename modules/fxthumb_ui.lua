@@ -550,11 +550,11 @@ end
 
 local function draw_alias_popup(ctx, state)
   if state.open_alias_popup then
-    reaper.ImGui_OpenPopup(ctx, "设置别名")
+    reaper.ImGui_OpenPopup(ctx, "##alias_popup")
     state.open_alias_popup = false
   end
   if not reaper.ImGui_BeginPopup then return end
-  if not reaper.ImGui_BeginPopup(ctx, "设置别名") then return end
+  if not reaper.ImGui_BeginPopup(ctx, "##alias_popup") then return end
   Skin.popup(ctx)
   local pt = font(ctx, "title")
   text_colored(ctx, C.text, "设置别名")
@@ -598,11 +598,11 @@ end
 
 local function draw_tags_popup(ctx, state)
   if state.open_tags_popup then
-    if reaper.ImGui_OpenPopup then reaper.ImGui_OpenPopup(ctx, "编辑标签") end
+    if reaper.ImGui_OpenPopup then reaper.ImGui_OpenPopup(ctx, "##tags_popup") end
     state.open_tags_popup = false
   end
   if not reaper.ImGui_BeginPopup then return end
-  if not reaper.ImGui_BeginPopup(ctx, "编辑标签") then return end
+  if not reaper.ImGui_BeginPopup(ctx, "##tags_popup") then return end
   Skin.popup(ctx)
   local idents
   if state.tags_target then
@@ -666,11 +666,11 @@ end
 
 local function draw_collections_popup(ctx, state)
   if state.open_collection_popup then
-    if reaper.ImGui_OpenPopup then reaper.ImGui_OpenPopup(ctx, "管理集合") end
+    if reaper.ImGui_OpenPopup then reaper.ImGui_OpenPopup(ctx, "##collections_popup") end
     state.open_collection_popup = false
   end
   if not reaper.ImGui_BeginPopup then return end
-  if not reaper.ImGui_BeginPopup(ctx, "管理集合") then return end
+  if not reaper.ImGui_BeginPopup(ctx, "##collections_popup") then return end
   Skin.popup(ctx)
   local pt = font(ctx, "title")
   text_colored(ctx, C.text, "管理集合")
@@ -826,7 +826,7 @@ end
 -- shares the same rhythm instead of mixing arbitrary button widths.
 local function draw_settings_popup(ctx, state)
   if state.open_settings then
-    reaper.ImGui_OpenPopup(ctx, "浏览器设置")
+    reaper.ImGui_OpenPopup(ctx, "##settings_popup")
     state.open_settings = false
   end
   local begin_popup = reaper.ImGui_BeginPopup or reaper.ImGui_BeginPopupModal
@@ -842,7 +842,7 @@ local function draw_settings_popup(ctx, state)
   if reaper.ImGui_SetNextWindowSize then
     reaper.ImGui_SetNextWindowSize(ctx, popup_w, popup_h)
   end
-  if not begin_popup(ctx, "浏览器设置") then return end
+  if not begin_popup(ctx, "##settings_popup") then return end
   Skin.popup(ctx)
 
   local body_w = content_width(ctx)
@@ -918,7 +918,6 @@ local function draw_settings_popup(ctx, state)
         I18n.set(value)
         Config.set_ext("language", value)
         if Common.clear_text_cache then Common.clear_text_cache() end
-        state.open_settings = true
       end)
       if reaper.ImGui_Dummy then reaper.ImGui_Dummy(ctx, 1, S.xs) end
       settings_caption(ctx, "语言更改会立即应用。")

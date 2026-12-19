@@ -255,6 +255,13 @@ local second_card = card_title_entry()
 assert(first_card and second_card and (second_card.x < first_card.x or second_card.s ~= first_card.s),
   "card title should scroll under hover")
 
+-- 10) 切换到英文后详情提示仍然出现。
+local I18n = require("fxthumb_i18n")
+I18n.set("en")
+I18n.install()
+assert(frame(4.00, 1) == false, "English tooltip needs hover delay")
+assert(frame(4.31, 1) == true, "English tooltip should open after switching language")
+
 assert(style_counts.color_push == style_counts.color_pop, "style color push/pop mismatch")
 assert(style_counts.var_push == style_counts.var_pop, "style var push/pop mismatch")
 print("tooltip opens:", tooltip_open, "image rects:", #image_rects)

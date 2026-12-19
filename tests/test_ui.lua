@@ -202,6 +202,23 @@ assert(saw_cols_3 and saw_cols_4 and not saw_invalid_cols,
   "grid column settings should only offer 3 and 4 columns and clamp legacy 5-column state")
 state.cols = 4
 
+-- Switching UI language must not reopen the settings popup; reopening moved it.
+state.language = "zh"
+state.open_settings = true
+state.settings_tab = "general"
+click_button = "English##lang_en"
+local lang_ok, lang_err = pcall(function()
+  local c, v = Theme.push_styled("ctx")
+  UI.draw("ctx", state)
+  Theme.pop_styled("ctx", c, v)
+end)
+assert(lang_ok, lang_err)
+assert(state.language == "en", "language switch did not apply")
+assert(state.open_settings ~= true, "language switch must keep the settings popup in place")
+local I18n = require("fxthumb_i18n")
+I18n.set("zh")
+state.language = "zh"
+
 -- Skin selector: in-place palette mutation and persisted selection.
 local theme_c, theme_r = Theme.C, Theme.R
 click_button = "液态玻璃 · 浅色##skin_2"

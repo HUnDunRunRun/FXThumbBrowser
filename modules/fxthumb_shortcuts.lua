@@ -50,21 +50,28 @@ function M.handle(ctx, state, ops)
   local count = #list
   local cols = math.max(3, math.min(4, tonumber(state.cols) or 4))
   local idx = math.max(1, math.min(count, tonumber(state.focus_index) or 1))
-  if key_pressed(ctx, "Right") and count > 0 then
-    state.focus_index = math.min(count, idx + 1)
+  local function move_focus(delta)
+    if count <= 0 then return end
+    if not state.keyboard_focus then
+      state.focus_index = 1
+      state.keyboard_focus = true
+      state.scroll_to_focus = true
+      return
+    end
+    state.focus_index = math.max(1, math.min(count, idx + delta))
     state.scroll_to_focus = true
+  end
+  if key_pressed(ctx, "Right") and count > 0 then
+    move_focus(1)
   end
   if key_pressed(ctx, "Left") and count > 0 then
-    state.focus_index = math.max(1, idx - 1)
-    state.scroll_to_focus = true
+    move_focus(-1)
   end
   if key_pressed(ctx, "Down") and count > 0 then
-    state.focus_index = math.min(count, idx + cols)
-    state.scroll_to_focus = true
+    move_focus(cols)
   end
   if key_pressed(ctx, "Up") and count > 0 then
-    state.focus_index = math.max(1, idx - cols)
-    state.scroll_to_focus = true
+    move_focus(-cols)
   end
   if key_pressed(ctx, "Enter") and count > 0 then
     local p = list[state.focus_index or 1]
