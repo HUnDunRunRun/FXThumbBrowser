@@ -152,10 +152,10 @@ local function marquee_offset(key, overflow, hovered, t)
   return s.offset
 end
 
-local function draw_scrolled_text(ctx, key, text, x, y, avail, th, color, hovered)
+local function draw_scrolled_text(ctx, key, text, x, y, avail, th, color, hovered, dl_override)
   text = sanitize(text)
   local full_w = text_width(ctx, text)
-  local dl = reaper.ImGui_GetWindowDrawList and reaper.ImGui_GetWindowDrawList(ctx)
+  local dl = dl_override or (reaper.ImGui_GetWindowDrawList and reaper.ImGui_GetWindowDrawList(ctx))
   local can_marquee = dl and reaper.ImGui_DrawList_AddText
   local overflow = math.max(0, full_w - avail)
   if overflow <= 0 or not can_marquee then
@@ -245,7 +245,11 @@ end
 local function draw_detail_tooltip(ctx, p)
   tooltip_state.rect = nil
   local dl
-  if reaper.ImGui_GetWindowDrawList then
+  if reaper.ImGui_GetForegroundDrawList then
+    local ok, v = pcall(reaper.ImGui_GetForegroundDrawList, ctx)
+    if ok then dl = v end
+  end
+  if not dl and reaper.ImGui_GetWindowDrawList then
     local ok, v = pcall(reaper.ImGui_GetWindowDrawList, ctx)
     if ok then dl = v end
   end
@@ -312,7 +316,7 @@ local function draw_detail_tooltip(ctx, p)
   local title_hovered = mx ~= nil and my ~= nil
     and mx >= cx and mx <= cx + TIP_W and my >= cy and my <= cy + title_h
   draw_scrolled_text(ctx, (p.ident or full_name) .. ":overlay", full_name,
-    cx, cy, TIP_W, title_h, C.text, title_hovered)
+    cx, cy, TIP_W, title_h, C.text, title_hovered, dl)
   unfont(ctx, pushed)
   cy = cy + title_h + S.sm
 

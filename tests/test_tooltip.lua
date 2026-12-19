@@ -75,6 +75,7 @@ local reaper_mock = {
   ImGui_GetItemRectMin = function() return 0, 0 end,
   ImGui_GetItemRectMax = function() return 100, 60 end,
   ImGui_GetWindowDrawList = function() return {} end,
+  ImGui_GetForegroundDrawList = function() return {} end,
   ImGui_DrawFlags_RoundCornersAll = function() return 0x10 end,
   ImGui_SelectableFlags_None = function() return 0 end,
   ImGui_DrawList_AddRect = function(_, _, _, _, _, _, _, flags)
