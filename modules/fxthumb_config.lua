@@ -10,6 +10,7 @@ M.overrides_file   = M.data_dir .. "/overrides.txt"
 M.aliases_file     = M.data_dir .. "/aliases.txt"
 M.kind_overrides_file = M.data_dir .. "/kind_overrides.txt"
 M.use_case_overrides_file = M.data_dir .. "/use_case_overrides.txt"
+M.vendor_overrides_file = M.data_dir .. "/vendor_overrides.txt"
 M.online_kinds_file   = M.data_dir .. "/online_kinds.txt"
 M.online_classes_file = M.data_dir .. "/online_classes.txt"
 M.skip_file        = M.data_dir .. "/skip.txt"
@@ -29,6 +30,7 @@ M.user_data_files = {
   M.aliases_file,
   M.kind_overrides_file,
   M.use_case_overrides_file,
+  M.vendor_overrides_file,
   M.online_kinds_file,
   M.online_classes_file,
   M.skip_file,

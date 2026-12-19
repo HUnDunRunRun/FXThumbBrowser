@@ -732,15 +732,15 @@ local function pick_kinds(categories, base, ident)
 end
 
 local function vendor_for(p, keys, devs)
+  -- REAPER 自带的 JSFX 没有厂商元数据，统一归到 JS，避免插件名里的
+  -- Waveshaper / Waves 等产品词或 fxtags 里同名插件的开发者条目误识别。
+  if p.type == "JS" then return "JS" end
+
   local from_tags = lookup(keys, devs)
   if from_tags and from_tags ~= "" then return canon_vendor(from_tags) end
 
   local v = detect_vendor(p.name)
   if v ~= "" then return v end
-
-  -- REAPER 自带的 JSFX 没有厂商元数据，统一归到 JS，避免把插件名里的
-  -- Waveshaper / Waves 等产品词误识别成 Waves 厂商。
-  if p.type == "JS" then return "JS" end
 
   local prefix = p.ident:match("^%s*([^:]+):")
   if prefix then
@@ -957,6 +957,28 @@ function M.clear_custom_use_case(p)
   return M.set_custom_use_case(p, nil)
 end
 
+function M.set_custom_vendor(p, vendor)
+  local map = Config.load_map(Config.vendor_overrides_file)
+  local v = trim(vendor or "")
+  if v == "" or v == "All" then
+    clear_override_matches(map, p)
+    p.vendor_custom = nil
+    p.vendor = p.auto_vendor or ""
+  else
+    clear_override_matches(map, p)
+    v = canon_vendor(v)
+    map[p.ident] = v
+    p.vendor_custom = v
+    p.vendor = v
+  end
+  Config.save_map(Config.vendor_overrides_file, map)
+  return true
+end
+
+function M.clear_custom_vendor(p)
+  return M.set_custom_vendor(p, nil)
+end
+
 function M.scan()
   Config.ensure_dirs()
   CrashGuard.reload()
@@ -966,6 +988,7 @@ function M.scan()
   local overrides = Config.load_map(Config.overrides_file)
   local kind_customs = Config.load_map(Config.kind_overrides_file)
   local use_case_customs = Config.load_map(Config.use_case_overrides_file)
+  local vendor_customs = Config.load_map(Config.vendor_overrides_file)
   local online_cache = M.load_online_kinds()
   local cats, devs = read_fxtags()
 
@@ -980,6 +1003,7 @@ function M.scan()
       type = format or detect_type(name),
       vendor = "",
       kind = "Other", kinds = {}, use_cases = {},
+      auto_vendor = "", vendor_custom = nil,
       auto_kind = "Other", auto_kinds = {}, auto_use_cases = {},
       auto_use_case_matches = {}, use_case_matches = {},
       auto_source = "fallback", auto_use_case_source = "fallback", auto_confidence = 0.2,
@@ -996,9 +1020,16 @@ function M.scan()
       thumb_override = overrides[ident],
     }
     local keys = plugin_keys(p)
-    p.vendor = vendor_for(p, keys, devs)
+    p.auto_vendor = vendor_for(p, keys, devs)
+    p.vendor = p.auto_vendor
+    local custom_vendor = custom_override(vendor_customs, p)
+    custom_vendor = trim(custom_vendor or "")
+    if custom_vendor ~= "" then
+      p.vendor_custom = custom_vendor
+      p.vendor = custom_vendor
+    end
     local raw_cats = lookup(keys, cats)
-    local result = classify_local(raw_cats, clean, ident, p.vendor)
+    local result = classify_local(raw_cats, clean, ident, p.auto_vendor)
     p.auto_kind, p.auto_kinds = result.kind, result.kinds
     p.auto_use_cases = result.use_cases
     p.auto_use_case_matches = result.use_case_matches or {}

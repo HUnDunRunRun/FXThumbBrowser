@@ -304,6 +304,31 @@ local function draw_context_menu(ctx, p, state)
     end
     reaper.ImGui_EndMenu(ctx)
   end
+  if reaper.ImGui_BeginMenu and reaper.ImGui_BeginMenu(ctx, "插件厂商") then
+    if reaper.ImGui_MenuItem(ctx, "恢复自动识别") then
+      Catalog.clear_custom_vendor(p)
+      state.message = "已恢复自动识别：" .. Catalog.display_name(p)
+      refresh_all(state)
+    end
+    reaper.ImGui_Separator(ctx)
+    local vendors = Catalog.vendors(state.plugins or {})
+    local has_js = false
+    for _, v in ipairs(vendors) do
+      if v == "JS" then has_js = true break end
+    end
+    if not has_js then vendors[#vendors + 1] = "JS" end
+    table.sort(vendors, function(a, b) return a:lower() < b:lower() end)
+    for _, v in ipairs(vendors) do
+      if reaper.ImGui_MenuItem(ctx,
+        v .. (p.vendor_custom == v and "  [当前]" or "")) then
+        if Catalog.set_custom_vendor(p, v) then
+          state.message = "已设为厂商 " .. v .. "：" .. Catalog.display_name(p)
+          refresh_all(state)
+        end
+      end
+    end
+    reaper.ImGui_EndMenu(ctx)
+  end
   if reaper.ImGui_MenuItem(ctx, "联网识别类型 / 用途") then
     if state.online_enabled == false then
       state.message = "联网识别已在设置中关闭"
